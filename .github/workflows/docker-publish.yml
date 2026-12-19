@@ -26,8 +26,41 @@ jobs:
       - name: 检出仓库
         uses: actions/checkout@v4
 
+      - name: 准备 QEMU（多架构）
+        uses: docker/setup-qemu-action@v3
+
       - name: 准备 Buildx
         uses: docker/setup-buildx-action@v3
+
+      # 先单架构构建并真跑起来冒烟，通过了才推多架构镜像
+      - name: 构建冒烟镜像（amd64）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          load: true
+          tags: huashijie:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 冒烟测试（原订阅 + /iptv/ 353 路）
+        run: |
+          docker run -d --name huashijie-ci -p 19928:19928 \
+            -e IPTV_UP_UID=ci-placeholder huashijie:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:19928/healthz && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:19928/healthz
+          curl -fsS http://127.0.0.1:19928/status | tee /tmp/status.json
+          grep -q '"count"' /tmp/status.json
+          curl -fsS 'http://127.0.0.1:19928/iptv/?m3u=proxy' -o /tmp/iptv.m3u
+          test "$(grep -c '#EXTINF' /tmp/iptv.m3u)" = "353"
+          grep -q '/iptv/proxy.php?ch=' /tmp/iptv.m3u
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:19928/iptv/proxy.php?ch=nope')" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:19928/iptv/scan.php')" = "404"
+          docker logs huashijie-ci
+          docker rm -f huashijie-ci
 
       - name: 登录 GHCR
         if: github.event_name != 'pull_request'
@@ -47,11 +80,12 @@ jobs:
             type=ref,event=tag
             type=sha
 
-      - name: 构建并推送
+      - name: 构建并推送（amd64 + arm64）
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
