@@ -11,8 +11,10 @@
 // 上游 UID 是凭据：公开仓库/公开镜像里绝不能写死，运行时用环境变量注入
 //   docker compose: environment: IPTV_UP_UID: "<原 channels.php 里的 UP_UID>"
 define('UP_UID', (string) (getenv('IPTV_UP_UID') ?: getenv('UP_UID') ?: ''));
-const UP_API   = 'http://194.147.100.152/jsy/p3.php/';
-const PROXY_UA = 'okhttp/3.14.9';
+// 这两个不是凭据，默认值就是原包的值；上游换地址/UA 时可在 compose 里用
+// IPTV_UP_API / IPTV_PROXY_UA 覆盖，不用改代码重新打包
+define('UP_API', rtrim((string) (getenv('IPTV_UP_API') ?: 'http://194.147.100.152/jsy/p3.php/'), '/') . '/');
+define('PROXY_UA', (string) (getenv('IPTV_PROXY_UA') ?: 'okhttp/3.14.9'));
 
 /**
  * 上游 CDN 节点。p3.php 会按调度给不同节点（见过 s3.haotv.store、23.237.228.134），

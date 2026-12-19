@@ -13,4 +13,7 @@ services:
       IPTV_UP_UID: "在这里填原 UP_UID"
       # 默认 false：只代理白名单/动态节点。确需任意 m3u8 过代理才改 "1"，且不要把端口暴露到公网。
       IPTV_ALLOW_ANY: "false"
+      # 可选，一般不用填：上游换地址/UA 时才覆盖（默认值即原包的 UP_API / PROXY_UA）
+      # IPTV_UP_API: "http://194.147.100.152/jsy/p3.php/"
+      # IPTV_PROXY_UA: "okhttp/3.14.9"
     restart: unless-stopped

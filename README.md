@@ -89,6 +89,8 @@ docker run --rm \
 | --- | --- | --- |
 | `IPTV_UP_UID` | IPTV 上游 UID（原 channels.php 的 UP_UID），点播必填 | 无 |
 | `IPTV_ALLOW_ANY` | `1` 时允许代理任意公网 m3u8；默认只放行白名单/动态节点 | `false` |
+| `IPTV_UP_API` | 上游 p3.php 地址（原 channels.php 的 UP_API），一般不用填 | 原包地址 |
+| `IPTV_PROXY_UA` | 回源 User-Agent（原 PROXY_UA），一般不用填 | `okhttp/3.14.9` |
 | `PORT` | 容器内 nginx 监听端口（映射端口随之改） | 19928 |
 | `HUASHIJIE_INTERVAL` | 华视界刷新间隔（秒） | 3600 |
 | `TZ` | 日志时区 | Asia/Shanghai |
