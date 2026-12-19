@@ -1,0 +1,88 @@
+# 单容器统一入口：__PORT__ 由 entrypoint 按 PORT 环境变量替换（默认 19928）
+user nginx;
+worker_processes auto;
+pid /run/nginx/nginx.pid;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    access_log /dev/stdout;
+    sendfile on;
+    keepalive_timeout 65;
+
+    # 分片是已压缩的 mpeg-ts，再 gzip 纯属浪费 CPU
+    gzip off;
+    client_max_body_size 8m;
+    client_body_timeout 60s;
+
+    server {
+        listen __PORT__ default_server;
+        listen [::]:__PORT__ default_server;
+        server_name _;
+        root /var/www/html;
+
+        location = /healthz {
+            access_log off;
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+
+        location = /iptv {
+            return 301 /iptv/;
+        }
+
+        # 缓存目录不许浏览器直接访问
+        location ^~ /iptv/data/ {
+            deny all;
+            return 404;
+        }
+
+        # 诊断/扫描/预热只允许容器内 CLI 执行（docker exec），不对外开放，
+        # 避免被当跳板扫源或打满上游：docker exec huashijie php /var/www/html/iptv/diag.php
+        location ~ ^/iptv/(scan|warmup|diag|check)\.php$ {
+            deny all;
+            return 404;
+        }
+
+        location /iptv/ {
+            index index.php;
+            try_files $uri $uri/ /iptv/index.php?$query_string;
+        }
+
+        location ~ ^/iptv/.*\.php$ {
+            access_log off;
+            include fastcgi_params;
+            fastcgi_pass 127.0.0.1:9000;
+            fastcgi_index index.php;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+            fastcgi_param SCRIPT_NAME $fastcgi_script_name;
+
+            # 拉流要等，默认 60s 会 504；边下边发，别等 PHP 收完
+            fastcgi_read_timeout 120s;
+            fastcgi_send_timeout 120s;
+            fastcgi_buffering off;
+            fastcgi_buffers 16 64k;
+            fastcgi_busy_buffers_size 128k;
+        }
+
+        # 原华视界订阅服务，路径与旧版完全一致（/、/all.m3u、/live/...、/status）
+        location / {
+            proxy_pass http://127.0.0.1:19929;
+            proxy_http_version 1.1;
+            # 保留客户端看到的 Host:端口，/all.m3u?local=1 生成的本机地址才对
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_read_timeout 120s;
+            proxy_send_timeout 120s;
+        }
+
+        location = /favicon.ico { log_not_found off; access_log off; }
+    }
+}

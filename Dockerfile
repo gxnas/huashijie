@@ -1,27 +1,44 @@
-# 华视界中国频道订阅服务 —— 轻量运行镜像
-FROM python:3.13-alpine
+# 华视界（中国频道）+ IPTV 港台频道代理 —— 单容器镜像
+#   nginx :19928 ─┬─ /        -> huashijie.py（127.0.0.1:19929，原订阅服务，路径不变）
+#                 └─ /iptv/   -> PHP-FPM（iptv/*.php，353 路港台/电影频道反向代理）
+FROM php:8.3-fpm-alpine
 
-# 程序内部使用 time.localtime 输出日志，统一为北京时间；
-# 关闭 .pyc 写入并让日志不缓冲，便于容器直接查看输出。
 ENV TZ=Asia/Shanghai \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    PORT=19928 \
+    IPTV_DATA_DIR=/data/iptv
 
-RUN apk add --no-cache tzdata \
+# nginx 做统一入口，python3 跑原华视界服务；php 镜像自带 curl 扩展时不重复编译
+RUN apk add --no-cache nginx python3 tzdata ca-certificates \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
-    && echo "Asia/Shanghai" > /etc/timezone
+    && echo "Asia/Shanghai" > /etc/timezone \
+    && if ! php -m | grep -qx curl; then \
+         apk add --no-cache --virtual .build-deps $PHPIZE_DEPS curl-dev \
+         && docker-php-ext-install curl \
+         && apk del .build-deps; \
+       fi \
+    && php -m | grep -qx curl
 
 WORKDIR /app
 COPY huashijie.py /app/huashijie.py
+COPY iptv/ /var/www/html/iptv/
+COPY docker/nginx.conf.template /etc/nginx/nginx.conf.template
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-huashijie.ini
+COPY docker/php-fpm-pool.conf /usr/local/etc/php-fpm.d/zz-huashijie.conf
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# 缓存落盘目录：挂载卷后重启可立即提供数据，无需等待首次抓取
-RUN mkdir -p /data
+# /data：华视界缓存（huashijie-china.*，与旧版位置一致）+ iptv/ 子目录（清单/分片缓存）
+RUN chmod +x /usr/local/bin/entrypoint.sh \
+    && mkdir -p /data/iptv /run/nginx \
+    && chown -R www-data:www-data /data /var/www/html
+
 VOLUME ["/data"]
-
-# 容器内监听 0.0.0.0，外部才能通过端口映射访问
 EXPOSE 19928
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-19928}/status" || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-19928}/healthz" \
+        && wget -q -O - "http://127.0.0.1:${PORT:-19928}/iptv/?m3u=proxy" | grep -q '#EXTINF' \
+        || exit 1
 
-CMD ["python3", "/app/huashijie.py", "--bind", "0.0.0.0", "--data-dir", "/data"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

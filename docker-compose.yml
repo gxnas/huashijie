@@ -1,0 +1,16 @@
+services:
+  huashijie:
+    image: ghcr.io/gxnas/huashijie:latest
+    container_name: huashijie
+    ports:
+      - "19928:19928"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      # 必填：原 iptv_web 压缩包 channels.php 里的 UP_UID。
+      # 仓库和镜像都是公开的，UID 只能放这里，绝不能写进代码或镜像。
+      IPTV_UP_UID: "在这里填原 UP_UID"
+      # 默认 false：只代理白名单/动态节点。确需任意 m3u8 过代理才改 "1"，且不要把端口暴露到公网。
+      IPTV_ALLOW_ANY: "false"
+    restart: unless-stopped
