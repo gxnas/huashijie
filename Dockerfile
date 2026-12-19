@@ -26,6 +26,7 @@ COPY iptv/ /var/www/html/iptv/
 COPY docker/nginx.conf.template /etc/nginx/nginx.conf.template
 COPY docker/php.ini /usr/local/etc/php/conf.d/zz-huashijie.ini
 COPY docker/php-fpm-pool.conf /usr/local/etc/php-fpm.d/zz-huashijie.conf
+COPY docker/php-fpm-global.conf /usr/local/etc/php-fpm.d/zz-global.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # /data：华视界缓存（huashijie-china.*，与旧版位置一致）+ iptv/ 子目录（清单/分片缓存）
@@ -37,8 +38,8 @@ VOLUME ["/data"]
 EXPOSE 19928
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-19928}/healthz" \
-        && wget -q -O - "http://127.0.0.1:${PORT:-19928}/iptv/?m3u=proxy" | grep -q '#EXTINF' \
+    CMD wget -Y off -q -O /dev/null "http://127.0.0.1:${PORT:-19928}/healthz" \
+        && wget -Y off -q -O - "http://127.0.0.1:${PORT:-19928}/iptv/?m3u=proxy" | grep -q '#EXTINF' \
         || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

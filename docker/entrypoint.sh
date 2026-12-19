@@ -25,7 +25,7 @@ sed "s/__PORT__/${PORT}/g" /etc/nginx/nginx.conf.template > /etc/nginx/nginx.con
 nginx -t
 
 php-fpm -D
-FPM_PID="$(cat /usr/local/var/run/php-fpm.pid 2>/dev/null || echo '')"
+FPM_PID="$(cat /run/php-fpm.pid 2>/dev/null || echo '')"
 
 python3 /app/huashijie.py --bind 127.0.0.1 --port 19929 \
     --interval "${HUASHIJIE_INTERVAL:-3600}" --data-dir /data &
@@ -44,7 +44,8 @@ shutdown() {
 trap shutdown TERM INT
 
 # 任一进程退出就整容器退出，让 restart 策略接管，而不是半死不活
-while kill -0 "$NGINX_PID" 2>/dev/null && kill -0 "$PY_PID" 2>/dev/null; do
+while kill -0 "$NGINX_PID" 2>/dev/null && kill -0 "$PY_PID" 2>/dev/null \
+    && { [ -z "$FPM_PID" ] || kill -0 "$FPM_PID" 2>/dev/null; }; do
     sleep 2
 done
 echo "[entrypoint] 有进程已退出，容器停止" >&2
